@@ -111,10 +111,10 @@ header{flex-wrap:wrap}
   <span id="liveHdr" class="row">
     <button id="muteBtn" class="danger" title="快捷鍵 M">人聲靜音</button>
     <button id="duckBtn" title="快捷鍵 D：說話時自動壓低背景音">閃避：關</button>
-    <button id="recBtn" class="danger" title="快捷鍵 R：錄製完整混音（人聲＋音效＋BGM＋電腦聲音）存成 WAV">⏺ 開始錄音</button>
+    <button id="recBtn" class="danger" title="快捷鍵 R：錄製完整混音（人聲＋音效＋電腦聲音）存成 WAV">⏺ 開始錄音</button>
   </span>
   <span id="status">未啟動</span>
-  <span class="ver" title="目前版本">v1.4.1</span>
+  <span class="ver" title="目前版本">v1.4.2</span>
 </header>
 
 <main id="liveView">
@@ -175,7 +175,6 @@ header{flex-wrap:wrap}
           </div>
           <div class="duck-tgs">
             <span>壓低對象：</span>
-            <label><input type="checkbox" id="duckBgm"> BGM</label>
             <label><input type="checkbox" id="duckPc"> 電腦聲音</label>
             <label><input type="checkbox" id="duckSfx"> 音效</label>
           </div>
@@ -298,7 +297,7 @@ header{flex-wrap:wrap}
     <h2 style="color:var(--text)">編輯音效 <span id="dlgKey"></span></h2>
     <label class="f"><span>名稱</span><input type="text" id="dName" maxlength="16"></label>
     <label class="f"><span>換成音檔（mp3／wav／m4a／ogg）</span><input type="file" id="dFile" accept="audio/*"></label>
-    <label class="row" style="margin-bottom:8px"><input type="checkbox" id="dLoop"> 循環播放（走 BGM 軌）</label>
+    <label class="row" style="margin-bottom:8px"><input type="checkbox" id="dLoop"> 循環播放</label>
     <div class="sl"><b>音量</b><input type="range" id="dVol" min="0" max="150"><output id="dVolO"></output></div>
     <div class="row" style="justify-content:space-between;margin-top:14px">
       <button type="button" id="dReset">恢復預設</button>
@@ -313,12 +312,12 @@ header{flex-wrap:wrap}
 const $=s=>document.querySelector(s);
 
 /* ---------- 設定 ---------- */
-const TRACKS=[['voice','人聲','麥克風＋變聲'],['sfx','音效','一般音效格'],['bgm','BGM','循環音效格'],['pc','電腦聲音','分頁／裝置']];
+const TRACKS=[['voice','人聲','麥克風＋變聲'],['sfx','音效','音效板'],['pc','電腦聲音','分頁／裝置']];
 const TDEF={voice:{vol:100,mute:false,solo:false,send:true,mon:true},sfx:{vol:80,mute:false,solo:false,send:true,mon:true},
-  bgm:{vol:60,mute:false,solo:false,send:true,mon:true},pc:{vol:80,mute:false,solo:false,send:true,mon:false}};
+  pc:{vol:80,mute:false,solo:false,send:true,mon:false}};
 const DEF={mic:'',out:'',mon:'',pcSrc:'',monOn:true,monVol:80,sendVol:100,micGain:100,ns:true,gate:-100,
   pitch:0,tone:0,robot:0,reverb:0,echo:0,bass:0,treble:0,preset:'原聲',
-  duckOn:false,duckAmt:70,duckThr:-35,duckRel:0.8,duckBgm:true,duckPc:true,duckSfx:false};
+  duckOn:false,duckAmt:70,duckThr:-35,duckRel:0.8,duckPc:true,duckSfx:false};
 let S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem('sc.settings')||'{}'))}catch(e){}
 S.tracks=Object.fromEntries(TRACKS.map(([k])=>[k,Object.assign({},TDEF[k],(S.tracks||{})[k]||{},{solo:false})]));
@@ -629,7 +628,7 @@ function applyParams(){
   const t=ctx.currentTime,set=(p,v)=>p.setTargetAtTime(v,t,.02);
   set(N.inGain.gain,S.micGain/100);
   const anySolo=TRACKS.some(([k])=>S.tracks[k].solo);
-  const dMap={voice:false,bgm:S.duckBgm,pc:S.duckPc,sfx:S.duckSfx};
+  const dMap={voice:false,pc:S.duckPc,sfx:S.duckSfx};
   for(const [k] of TRACKS){const tr=S.tracks[k],n=T[k];
     set(n.fader.gain,tr.mute?0:tr.vol/100);set(n.duckSw.gain,dMap[k]?1:0);set(n.sendSw.gain,tr.send?1:0);set(n.monSw.gain,(anySolo?tr.solo:tr.mon)?1:0)}
   const effDuck=(S.duckOn&&!vm&&S.tracks.voice.vol>0)?S.duckAmt/100:0;
@@ -948,7 +947,7 @@ async function playPad(i){
   if(PLAY[i]){stopPad(i);return}
   const b=BUF[i];if(!b){openEdit(i);return}
   const p=PADS[i],s=ctx.createBufferSource(),g=ctx.createGain();
-  s.buffer=b;s.loop=!!p.loop;g.gain.value=(p.vol??100)/100;s.connect(g);g.connect(T[p.loop?'bgm':'sfx'].in);s.start();
+  s.buffer=b;s.loop=!!p.loop;g.gain.value=(p.vol??100)/100;s.connect(g);g.connect(T.sfx.in);s.start();
   PLAY[i]={s,g,t0:ctx.currentTime,dur:b.duration};
   s.onended=()=>{if(PLAY[i]&&PLAY[i].s===s){PLAY[i]=null;const el=$('#pad'+i);if(el){el.classList.remove('playing');el.querySelector('.p').style.width=0}}};
   $('#pad'+i).classList.add('playing');
@@ -979,7 +978,7 @@ $('#dlg').addEventListener('close',async()=>{
   if(f&&!(await setPadFile(i,f)))return;
   const nm=$('#dName').value.trim();if(nm&&!(f&&nm===oldNm))p.name=nm;
   p.loop=$('#dLoop').checked;p.vol=+$('#dVol').value;
-  if(PLAY[i]){const P=PLAY[i];P.s.loop=p.loop;P.g.gain.value=p.vol/100;P.g.disconnect();P.g.connect(T[p.loop?'bgm':'sfx'].in)}
+  if(PLAY[i]){const P=PLAY[i];P.s.loop=p.loop;P.g.gain.value=p.vol/100}
   savePads();renderPads();
 });
 
@@ -1421,7 +1420,7 @@ $('#refDev').onclick=async()=>{if(!(await ensureStarted()))return;await refreshD
 $('#muteBtn').onclick=()=>{S.tracks.voice.mute=!S.tracks.voice.mute;applyParams();save()};
 $('#duckBtn').onclick=toggleDuck;$('#duckToggle').onclick=toggleDuck;
 $('#recBtn').onclick=toggleRec;
-for(const k of ['duckBgm','duckPc','duckSfx']){const el=$('#'+k);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;applyParams();save()}}
+for(const k of ['duckPc','duckSfx']){const el=$('#'+k);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;applyParams();save()}}
 $('#pcSel').onchange=async()=>{const v=$('#pcSel').value;if(v==='display')return;S.pcSrc=v;save();if(!(await ensureStarted()))return;stopPc();await openPcDevice()};
 $('#pcCap').onclick=capturePc;
 $('#ns').onchange=async()=>{S.ns=$('#ns').checked;save();if(ctx)await openMic()};
