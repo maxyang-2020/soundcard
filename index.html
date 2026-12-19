@@ -114,7 +114,7 @@ header{flex-wrap:wrap}
     <button id="recBtn" class="danger" title="快捷鍵 R：錄製完整混音（人聲＋音效＋電腦聲音）存成 WAV">⏺ 開始錄音</button>
   </span>
   <span id="status">未啟動</span>
-  <span class="ver" title="目前版本">v1.5</span>
+  <span class="ver" title="目前版本">v1.5.1</span>
 </header>
 
 <main id="liveView">
@@ -184,7 +184,7 @@ header{flex-wrap:wrap}
     </section>
 
     <section class="card">
-      <h2>變聲</h2>
+      <h2>人聲效果</h2>
       <div class="presets" id="presets"></div>
       <div id="fxSliders"></div>
     </section>
@@ -312,11 +312,11 @@ header{flex-wrap:wrap}
 const $=s=>document.querySelector(s);
 
 /* ---------- 設定 ---------- */
-const TRACKS=[['voice','人聲','麥克風＋變聲'],['sfx','音效','音效板'],['pc','電腦聲音','分頁／裝置']];
+const TRACKS=[['voice','人聲','麥克風＋效果'],['sfx','音效','音效板'],['pc','電腦聲音','分頁／裝置']];
 const TDEF={voice:{vol:100,mute:false,solo:false,send:true,mon:true},sfx:{vol:80,mute:false,solo:false,send:true,mon:true},
   pc:{vol:80,mute:false,solo:false,send:true,mon:false}};
 const DEF={mic:'',out:'',mon:'',pcSrc:'',monOn:true,monVol:80,sendVol:100,micGain:100,ns:true,gate:-100,
-  pitch:0,tone:0,robot:0,reverb:0,echo:0,bass:0,treble:0,preset:'原聲',
+  pitch:0,tone:0,phone:0,robot:0,reverb:0,echo:0,bass:0,treble:0,preset:'原聲',
   duckOn:false,duckAmt:70,duckThr:-35,duckRel:0.8,duckPc:true,duckSfx:false};
 let S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem('sc.settings')||'{}'))}catch(e){}
@@ -324,19 +324,18 @@ S.tracks=Object.fromEntries(TRACKS.map(([k])=>[k,Object.assign({},TDEF[k],(S.tra
 const save=()=>{try{localStorage.setItem('sc.settings',JSON.stringify(S))}catch(e){}};
 
 const PRESETS={
-  '原聲':{pitch:0,tone:0,robot:0,reverb:0,echo:0,bass:0,treble:0},
-  '女聲':{pitch:4,tone:60,robot:0,reverb:12,echo:0,bass:-3,treble:3},
-  '娃娃音':{pitch:7,tone:85,robot:0,reverb:10,echo:0,bass:-5,treble:3},
-  '男聲':{pitch:-3,tone:-45,robot:0,reverb:8,echo:0,bass:3,treble:1},
-  '大叔':{pitch:-5,tone:-75,robot:0,reverb:10,echo:0,bass:5,treble:-1},
-  '電台主播':{pitch:-1,tone:-25,robot:0,reverb:8,echo:0,bass:4,treble:2},
-  '機器人':{pitch:0,tone:0,robot:85,reverb:10,echo:0,bass:0,treble:2},
-  'KTV':{pitch:0,tone:10,robot:0,reverb:32,echo:18,bass:1,treble:2},
-  '空曠大廳':{pitch:0,tone:0,robot:0,reverb:65,echo:10,bass:0,treble:0},
+  '原聲':{pitch:0,tone:0,phone:0,robot:0,reverb:0,echo:0,bass:0,treble:0},
+  '電台主播':{pitch:0,tone:-20,phone:0,robot:0,reverb:8,echo:0,bass:4,treble:2},
+  '清透人聲':{pitch:0,tone:35,phone:0,robot:0,reverb:10,echo:0,bass:-2,treble:4},
+  'KTV 歡唱':{pitch:0,tone:10,phone:0,robot:0,reverb:38,echo:20,bass:1,treble:2},
+  '演唱會大廳':{pitch:0,tone:0,phone:0,robot:0,reverb:68,echo:14,bass:1,treble:1},
+  '復古電話':{pitch:0,tone:0,phone:100,robot:0,reverb:0,echo:0,bass:0,treble:0},
+  '機器人':{pitch:0,tone:0,phone:0,robot:85,reverb:10,echo:0,bass:0,treble:2},
 };
+if(S.preset&&!PRESETS[S.preset]){Object.assign(S,PRESETS['原聲'],{preset:'原聲'});save()}
 const pm=v=>(v>0?'+':'')+v;
-const FX=[['pitch','音調',-12,12,v=>pm(v)+' 半音'],['tone','音色',-100,100,v=>v===0?'自然':(v>0?'清亮 +'+v:'渾厚 '+v)],['robot','機器人',0,100,v=>v+'%'],['reverb','混響',0,100,v=>v+'%'],
-  ['echo','回聲',0,100,v=>v+'%'],['bass','低音',-12,12,v=>pm(v)+' dB'],['treble','高音',-12,12,v=>pm(v)+' dB']];
+const FX=[['reverb','混響',0,100,v=>v+'%'],['echo','回聲',0,100,v=>v+'%'],['bass','低音',-12,12,v=>pm(v)+' dB'],['treble','高音',-12,12,v=>pm(v)+' dB'],
+  ['tone','音色',-100,100,v=>v===0?'自然':(v>0?'清亮 +'+v:'渾厚 '+v)],['phone','電話音',0,100,v=>v+'%'],['robot','機器人',0,100,v=>v+'%'],['pitch','音調',-12,12,v=>pm(v)+' 半音']];
 const DEV=[['micGain','麥克風',0,200,v=>v+'%'],['gate','噪音門',-100,-20,v=>v<=-100?'關':v+' dB']];
 const DUCK=[['duckAmt','壓低幅度',10,95,v=>v+'%',5],['duckThr','觸發門檻',-60,-10,v=>v+' dB',1],['duckRel','恢復時間',0.2,2.5,v=>(+v).toFixed(1)+' 秒',0.1]];
 
@@ -363,12 +362,12 @@ function renderPresets(){
 
 /* ---------- 音訊處理（AudioWorklet：噪音門＋WSOLA 變調＋閃避包絡） ---------- */
 const DSP=`
-function VoiceCore(){this.N=8192;this.M=8191;this.W=1024;this.b=new Float32Array(this.N);this.w=0;this.env=0;this.g=1;this.denv=0;this.dhold=0;this.dg=1;this.ph=[0,0.5];this.rd=[0,0];this.wasByp=true;}
+function VoiceCore(){this.N=8192;this.M=8191;this.W=1536;this.b=new Float32Array(this.N);this.w=0;this.env=0;this.g=1;this.denv=0;this.dhold=0;this.dg=1;this.ph=[0,0.5];this.rd=[0,0];this.wasByp=true;}
 VoiceCore.prototype.run=function(inp,out,ctrl,ratio,gdb,duckAmt,duckThrDb,duckRel,sr){
   const thr=Math.pow(10,gdb/20),N=this.N,M=this.M,W=this.W,b=this.b,bypass=Math.abs(ratio-1)<1e-4;
   const dThr=Math.pow(10,duckThrDb/20),holdN=Math.floor(0.2*sr);
   const aAtk=1-Math.exp(-1/(0.025*sr)),aRel=1-Math.exp(-1/(Math.max(0.05,duckRel/3)*sr));
-  const invW=1/W,baseD=Math.max(0,(ratio-1)*W)+480;
+  const invW=1/W,baseD=Math.max(0,(ratio-1)*W)+720;
   for(let i=0;i<out.length;i++){
     let x=inp?inp[i]:0;
     const a=Math.abs(x);this.env=a>this.env?a:this.env*0.9998;
@@ -391,9 +390,9 @@ VoiceCore.prototype.run=function(inp,out,ctrl,ratio,gdb,duckAmt,duckThrDb,duckRe
           const o=1-k,ro=this.rd[o]|0;
           let target=this.w-baseD;if(target<0)target+=N;
           let best=target,bestE=1e9;
-          for(let d=-240;d<=240;d+=4){
+          for(let d=-360;d<=360;d+=6){
             const c=(target+d)&M;let err=0;
-            for(let j=0;j<96;j+=2){const diff=b[(c-j)&M]-b[(ro-j)&M];err+=diff<0?-diff:diff;}
+            for(let j=0;j<384;j+=8){const diff=b[(c-j)&M]-b[(ro-j)&M];err+=diff<0?-diff:diff;}
             if(err<bestE){bestE=err;best=c;}
           }
           this.rd[k]=best;
@@ -577,9 +576,13 @@ function buildGraph(){
   N.voiceSplit.connect(N.duckCtrl,1);N.duckCtrl.connect(N.anDuck);
   N.hp=bq('highpass',85,.7);N.fChest=bq('peaking',210,1);N.fNasal=bq('peaking',1000,1.4);N.fAir=bq('peaking',3100,1.1);
   N.bass=bq('lowshelf',220);N.treble=bq('highshelf',3200);
+  N.phoneDry=g(1);N.phoneWet=g(0);N.phoneHp=bq('highpass',420,.9);N.phoneLp=bq('lowpass',2900,.9);N.phonePk=bq('peaking',1450,1.4);N.phonePk.gain.value=6;
+  N.phoneShp=ctx.createWaveShaper();{const cv=new Float32Array(256);for(let i=0;i<256;i++){const x=i/127.5-1;cv[i]=Math.tanh(x*2.4)}N.phoneShp.curve=cv}
   N.comp=ctx.createDynamicsCompressor();
   N.comp.threshold.value=-20;N.comp.knee.value=10;N.comp.ratio.value=3;N.comp.attack.value=.005;N.comp.release.value=.15;
-  N.dry.connect(N.hp);N.robotLvl.connect(N.hp);N.hp.connect(N.fChest);N.fChest.connect(N.fNasal);N.fNasal.connect(N.fAir);N.fAir.connect(N.bass);N.bass.connect(N.treble);N.treble.connect(N.comp);
+  N.dry.connect(N.hp);N.robotLvl.connect(N.hp);N.hp.connect(N.fChest);N.fChest.connect(N.fNasal);N.fNasal.connect(N.fAir);N.fAir.connect(N.bass);N.bass.connect(N.treble);
+  N.treble.connect(N.phoneDry);N.phoneDry.connect(N.comp);
+  N.treble.connect(N.phoneHp);N.phoneHp.connect(N.phoneLp);N.phoneLp.connect(N.phonePk);N.phonePk.connect(N.phoneShp);N.phoneShp.connect(N.phoneWet);N.phoneWet.connect(N.comp);
   N.voiceBus=g(1);N.comp.connect(N.voiceBus);
   N.rev=ctx.createConvolver();N.rev.buffer=makeIR(2.6);N.revLvl=g(0);
   N.comp.connect(N.rev);N.rev.connect(N.revLvl);N.revLvl.connect(N.voiceBus);
@@ -634,6 +637,7 @@ function applyParams(){
   const effDuck=(S.duckOn&&!vm&&S.tracks.voice.vol>0)?S.duckAmt/100:0;
   VN.set(Math.pow(2,S.pitch/12),S.gate,effDuck,S.duckThr,S.duckRel);
   const r=S.robot/100;set(N.dry.gain,1-r);set(N.robotLvl.gain,r*1.6);
+  const ph=(S.phone||0)/100;set(N.phoneDry.gain,1-ph);set(N.phoneWet.gain,ph*1.25);
   const tn=(S.tone||0)/100;
   set(N.hp.frequency,tn>0?85+tn*85:85);set(N.fChest.gain,-tn*5.5);
   set(N.fNasal.gain,tn>0?-tn*4.5:-tn*1.5);set(N.fAir.gain,tn>0?tn*5.5:tn*3.5);
@@ -763,12 +767,10 @@ function checkWarn(){
 
 /* ---------- 內建真實音效包（Public Domain / CC0 實錄音檔） ---------- */
 const SFX_PACK={
-  applause:{name:'掌聲',url:'sfx/applause.ogg'},
-  laugh:{name:'綜藝爆笑',url:'sfx/laugh.mp3'},
+  applause:{name:'掌聲',url:'sfx/applause.mp3'},
+  laugh:{name:'輕鬆笑聲',url:'sfx/laugh.mp3'},
   crickets:{name:'冷場蟋蟀',url:'sfx/crickets.mp3'},
   sad:{name:'尷尬長號',url:'sfx/sad.mp3'},
-  boing:{name:'彈簧滑稽',url:'sfx/boing.mp3'},
-  gasp:{name:'震驚倒抽氣',url:'sfx/gasp.mp3'},
   drama:{name:'電影登愣',url:'sfx/drama.mp3'},
   cash:{name:'刷禮物叮噹',url:'sfx/cash.mp3'},
   win:{name:'歡呼勝利',url:'sfx/win.mp3'},
@@ -783,9 +785,9 @@ let PADS;try{PADS=JSON.parse(localStorage.getItem('sc.pads')||'null')}catch(e){}
 if(!Array.isArray(PADS)||PADS.length!==12)PADS=DEFAULT_PADS.map(p=>({...p}));
 const savePads=()=>{try{localStorage.setItem('sc.pads',JSON.stringify(PADS))}catch(e){}};
 // 新版真實音效包自動更新（保留使用者自己拖入的音檔）
-try{if(localStorage.getItem('sc.padver')!=='v3'){
+try{if(localStorage.getItem('sc.padver')!=='v4'){
   PADS=PADS.map((p,i)=>p.kind==='file'?p:{...DEFAULT_PADS[i]});
-  savePads();localStorage.setItem('sc.padver','v3');
+  savePads();localStorage.setItem('sc.padver','v4');
 }}catch(e){}
 const BUF=new Array(12).fill(null),PLAY=new Array(12).fill(null);
 
