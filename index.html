@@ -114,7 +114,7 @@ header{flex-wrap:wrap}
     <button id="recBtn" class="danger" title="快捷鍵 R：錄製完整混音（人聲＋音效＋電腦聲音）存成 WAV">⏺ 開始錄音</button>
   </span>
   <span id="status">未啟動</span>
-  <span class="ver" title="目前版本">v1.4.2</span>
+  <span class="ver" title="目前版本">v1.5</span>
 </header>
 
 <main id="liveView">
@@ -761,151 +761,31 @@ function checkWarn(){
   $('#warn').innerHTML=w.map(x=>'⚠️ '+x).join('<br>');
 }
 
-/* ---------- 內建音效（程式合成，不需音檔） ---------- */
-function biq(x,sr,type,f,q){
-  const w=2*Math.PI*f/sr,c=Math.cos(w),s=Math.sin(w),a=s/(2*q);let b0,b1,b2;
-  if(type==='lp'){b0=(1-c)/2;b1=1-c;b2=(1-c)/2}else if(type==='hp'){b0=(1+c)/2;b1=-(1+c);b2=(1+c)/2}else{b0=a;b1=0;b2=-a}
-  const a0=1+a,a1=-2*c,a2=1-a;let x1=0,x2=0,y1=0,y2=0;
-  for(let n=0;n<x.length;n++){const y=(b0*x[n]+b1*x1+b2*x2-a1*y1-a2*y2)/a0;x2=x1;x1=x[n];y2=y1;y1=y;x[n]=y}
-}
-function burst(a,sr,t0,tau,amp,len){const s0=Math.floor(t0*sr),n=Math.floor(len*sr);for(let i=0;i<n&&s0+i<a.length;i++)if(s0+i>=0)a[s0+i]+=(Math.random()*2-1)*amp*Math.exp(-i/(tau*sr))}
-function clap(a,sr,t0,amp,dur){const s0=Math.floor(t0*sr),n=Math.floor(dur*sr),atk=Math.max(1,Math.floor(.0022*sr)),tau=dur*.26*sr;for(let i=0;i<n&&s0+i<a.length;i++)if(s0+i>=0)a[s0+i]+=(Math.random()*2-1)*amp*(i<atk?i/atk:Math.exp(-(i-atk)/tau))}
-function glide(L,R,sr,t0,dur,f0,f1,amp,o={}){
-  const {wave='sine',decay=0,attack=.008,release=.04,vib=0,vibHz=5.5,pan=.5,fm=0,fmHz=0}=o;
-  const H=wave==='brass'?[[1,1],[2,.8],[3,.55],[4,.35],[5,.22],[6,.14],[7,.08]]:
-    wave==='bell'?[[1,1],[2.76,.35],[5.4,.15]]:
-    wave==='saw'?Array.from({length:12},(_,k)=>[k+1,1/(k+1)]):
-    wave==='tri'?[[1,1],[3,-1/9],[5,1/25]]:[[1,1]];
-  const s0=Math.floor(t0*sr),n=Math.floor(dur*sr),gL=Math.cos(pan*1.57),gR=Math.sin(pan*1.57);
-  let ph=0;
-  for(let i=0;i<n&&s0+i<L.length;i++){
-    if(s0+i<0)continue;
-    const t=i/sr,u=t/dur;
-    const env=Math.min(1,t/attack)*(decay?Math.exp(-t/decay):1)*Math.min(1,(dur-t)/release);
-    const fi=f0*Math.pow(f1/f0,u)*(1+vib*Math.sin(6.2832*vibHz*t));
-    ph+=6.2832*fi/sr;
-    const pmv=fm?fm*Math.sin(6.2832*(fmHz||fi*2)*t):0;
-    let v=0;for(const [h,a] of H)if(fi*h<sr/2)v+=a*Math.sin(ph*h+pmv*h)*(wave==='bell'?Math.exp(-t*h*.9):1);
-    v*=env*amp;L[s0+i]+=v*gL;R[s0+i]+=v*gR;
-  }
-}
-const SYN={
-  applause:{name:'掌聲',sec:4.2,fn(L,R,sr){
-    const d=4.2,len=L.length,bands=[[950,1.5],[1400,1.4],[1950,1.5],[2600,1.7]];
-    for(let bi=0;bi<bands.length;bi++){
-      const bL=new Float32Array(len),bR=new Float32Array(len);
-      for(let p=0;p<4;p++){
-        const pan=.18+((bi*4+p)/15)*.64,gL=Math.cos(pan*1.57),gR=Math.sin(pan*1.57);
-        const rate=.19+Math.random()*.09,end=2.7+Math.random()*1.2;
-        for(let t=.02+Math.random()*.35;t<end;t+=rate*(.86+Math.random()*.28)){
-          const env=Math.min(1,t/.35)*Math.min(1,(end-t)/.65),amp=(.55+Math.random()*.45)*env;
-          clap(bL,sr,t,amp*gL,.026);clap(bR,sr,t,amp*gR,.026);
-          clap(bL,sr,t+.013,amp*gL*.32,.018);clap(bR,sr,t+.013,amp*gR*.32,.018);
-        }
-      }
-      const [f,q]=bands[bi];
-      for(const ch of [bL,bR]){biq(ch,sr,'bp',f,q);biq(ch,sr,'lp',4800,.7)}
-      for(let i=0;i<len;i++){L[i]+=bL[i];R[i]+=bR[i]}
-    }
-    for(const ch of [L,R]){
-      const bed=new Float32Array(len);
-      for(let i=0;i<len;i++){const t=i/sr,e=Math.min(1,t/.5)*Math.min(1,(d-t)/1.4);bed[i]=(Math.random()*2-1)*.08*e}
-      biq(bed,sr,'bp',1150,1.1);biq(bed,sr,'lp',3200,.7);
-      for(let i=0;i<len;i++)ch[i]+=bed[i];
-    }
-  }},
-  crow:{name:'烏鴉飛過',sec:2.8,fn(L,R,sr){
-    const len=L.length,caws=[[0.05,.25,520,390],[0.88,.50,550,410],[1.70,.78,490,360]];
-    const tL=new Float32Array(len),tR=new Float32Array(len);
-    for(const [t0,pan,f0,f1] of caws){
-      glide(tL,tR,sr,t0,.12,f0,f0*1.16,.7,{wave:'saw',attack:.025,release:.03,pan,fm:1.6,fmHz:72});
-      glide(tL,tR,sr,t0+.10,.36,f0*1.14,f1,.75,{wave:'saw',attack:.02,release:.10,pan,fm:1.9,fmHz:68,vib:.02,vibHz:12});
-      const gL=Math.cos(pan*1.57),gR=Math.sin(pan*1.57);
-      burst(tL,sr,t0+.02,.12,.22*gL,.35);burst(tR,sr,t0+.02,.12,.22*gR,.35);
-    }
-    for(const [src,dst] of [[tL,L],[tR,R]]){
-      const b1=src.slice(),b2=src.slice();
-      biq(b1,sr,'bp',1150,2.2);biq(b2,sr,'bp',2350,2.4);
-      for(let i=0;i<len;i++)dst[i]=b1[i]*.9+b2[i]*.65;
-      const dly=Math.floor(.2*sr);
-      for(let i=dly;i<len;i++)dst[i]+=dst[i-dly]*.24;
-    }
-  }},
-  badum:{name:'冷笑話',sec:1.9,fn(L,R,sr){
-    const len=L.length;
-    // Ba (snare)
-    glide(L,R,sr,0,.11,220,130,.7,{wave:'tri',decay:.05,attack:.002,release:.03,pan:.46});
-    const sn=new Float32Array(len);burst(sn,sr,0,.045,.8,.18);biq(sn,sr,'bp',2300,.9);
-    for(let i=0;i<len;i++){L[i]+=sn[i]*.55;R[i]+=sn[i]*.48}
-    // Dum (tom)
-    glide(L,R,sr,.19,.28,165,80,.9,{wave:'sine',decay:.12,attack:.003,release:.05,pan:.56});
-    glide(L,R,sr,.19,.07,330,170,.35,{wave:'tri',decay:.03,attack:.002,pan:.56});
-    // Tss (crash cymbal)
-    for(const ch of [L,R]){const c=new Float32Array(len);burst(c,sr,.39,.42,1.1,1.45);biq(c,sr,'hp',5200,.7);for(let i=0;i<len;i++)ch[i]+=c[i]*.5}
-    for(const f of [6100,7650,9120])glide(L,R,sr,.39,1.1,f,f*.99,.04,{decay:.35,attack:.003,pan:.52});
-  }},
-  sad:{name:'尷尬長號',sec:2.7,gain:.78,fn(L,R,sr){
-    const notes=[[0,.42,236,230,.008],[.44,.42,223,217,.008],[.88,.42,210,204,.008],[1.32,1.28,198,170,.026]];
-    for(const [t,d,f0,f1,v] of notes){
-      glide(L,R,sr,t,d,f0,f1,.55,{wave:'brass',attack:.03,release:.08,vib:v,vibHz:5.6,pan:.46});
-      glide(L,R,sr,t,d,f0*1.003,f1*1.003,.4,{wave:'brass',attack:.03,release:.08,vib:v,vibHz:5.2,pan:.54});
-    }
-    biq(L,sr,'lp',1450,.8);biq(R,sr,'lp',1450,.8);
-  }},
-  boing:{name:'彈簧滑稽',sec:1.15,fn(L,R,sr){
-    glide(L,R,sr,0,.15,115,430,.7,{wave:'brass',attack:.005,release:.02,pan:.5});
-    glide(L,R,sr,.12,.98,350,235,.75,{wave:'brass',decay:.42,attack:.01,release:.12,vib:.22,vibHz:14.5,pan:.5});
-    glide(L,R,sr,.12,.95,175,118,.4,{wave:'sine',decay:.4,attack:.01,release:.1,vib:.18,vibHz:14.5,pan:.5});
-    biq(L,sr,'lp',2400,.8);biq(R,sr,'lp',2400,.8);
-  }},
-  shock:{name:'登愣震驚',sec:2.2,fn(L,R,sr){
-    for(const [f,p] of [[98,.35],[138.6,.65],[196,.45],[233.1,.55]])glide(L,R,sr,0,.24,f,f*.99,.38,{wave:'brass',attack:.006,release:.04,pan:p});
-    glide(L,R,sr,.24,1.3,92,36,.95,{wave:'sine',decay:.55,attack:.004,release:.2,pan:.5});
-    for(const [f,p] of [[92.5,.3],[130.8,.7],[155.6,.4],[220,.6],[311.1,.35],[440,.65]])glide(L,R,sr,.24,1.8,f,f*.97,.3,{wave:'brass',decay:.85,attack:.008,release:.25,vib:.012,vibHz:6.5,pan:p});
-    for(const ch of [L,R]){const c=new Float32Array(L.length);burst(c,sr,.24,.55,.8,1.8);biq(c,sr,'hp',3600,.7);for(let i=0;i<L.length;i++)ch[i]+=c[i]*.35}
-    biq(L,sr,'lp',4200,.7);biq(R,sr,'lp',4200,.7);
-  }},
-  sparkle:{name:'心動閃亮',sec:2.0,fn(L,R,sr){
-    const ns=[523,587,659,784,988,1175,1319,1568,1976,2093];
-    ns.forEach((f,i)=>glide(L,R,sr,i*.055,1.35-i*.05,f,f,.36,{wave:'bell',decay:.48,attack:.004,release:.15,pan:.15+i*.078}));
-  }},
-  levelup:{name:'大獎升級',sec:1.8,fn(L,R,sr){
-    [523,659,784,1047].forEach((f,i)=>glide(L,R,sr,i*.085,.14,f,f,.45,{wave:'bell',decay:.16,attack:.004,release:.04,pan:.35+i*.1}));
-    [[523,.3],[659,.45],[784,.55],[1047,.7],[1319,.5]].forEach(([f,p])=>glide(L,R,sr,.34,1.35,f,f,.28,{wave:'bell',decay:.65,attack:.01,release:.2,vib:.005,pan:p}));
-    [[523,.4],[784,.6],[1047,.5]].forEach(([f,p])=>glide(L,R,sr,.34,1.25,f,f,.15,{wave:'saw',decay:.55,attack:.02,release:.25,pan:p}));
-    biq(L,sr,'lp',4500,.7);biq(R,sr,'lp',4500,.7);
-  }},
-  bleep:{name:'綜藝消音',sec:0.85,gain:.45,fn(L,R,sr){
-    glide(L,R,sr,0,.82,1000,1000,.5,{wave:'sine',attack:.008,release:.012,pan:.5});
-    glide(L,R,sr,0,.82,2000,2000,.04,{wave:'sine',attack:.008,release:.012,pan:.5});
-  }},
-  siren:{name:'抓包警報',sec:2.2,gain:.65,fn(L,R,sr){
-    for(let k=0;k<3;k++){
-      const t=k*.72;
-      glide(L,R,sr,t,.34,540,1180,.55,{wave:'saw',attack:.015,release:.02,pan:.35+k*.15});
-      glide(L,R,sr,t+.34,.36,1180,540,.55,{wave:'saw',attack:.01,release:.03,pan:.65-k*.15});
-    }
-    biq(L,sr,'lp',2500,.8);biq(R,sr,'lp',2500,.8);
-  }},
+/* ---------- 內建真實音效包（Public Domain / CC0 實錄音檔） ---------- */
+const SFX_PACK={
+  applause:{name:'掌聲',url:'sfx/applause.ogg'},
+  laugh:{name:'綜藝爆笑',url:'sfx/laugh.mp3'},
+  crickets:{name:'冷場蟋蟀',url:'sfx/crickets.mp3'},
+  sad:{name:'尷尬長號',url:'sfx/sad.mp3'},
+  boing:{name:'彈簧滑稽',url:'sfx/boing.mp3'},
+  gasp:{name:'震驚倒抽氣',url:'sfx/gasp.mp3'},
+  drama:{name:'電影登愣',url:'sfx/drama.mp3'},
+  cash:{name:'刷禮物叮噹',url:'sfx/cash.mp3'},
+  win:{name:'歡呼勝利',url:'sfx/win.mp3'},
+  horn:{name:'夜店氣笛',url:'sfx/horn.mp3'},
 };
-function synth(id){
-  const s=SYN[id],sr=ctx.sampleRate,b=ctx.createBuffer(2,Math.ceil(s.sec*sr),sr),L=b.getChannelData(0),R=b.getChannelData(1);
-  s.fn(L,R,sr);let m=0;for(const c of [L,R])for(let i=0;i<c.length;i++)m=Math.max(m,Math.abs(c[i]));
-  if(m>0){const k=1.2,inv=.6*(s.gain||1)/Math.tanh(k);for(const c of [L,R])for(let i=0;i<c.length;i++)c[i]=Math.tanh((c[i]/m)*k)*inv}
-  return b;
-}
 
 /* ---------- 音效板 ---------- */
 const KEYS=['1','2','3','4','5','6','7','8','9','0','-','='];
-const DEFAULT_PADS=[...Object.keys(SYN).map(id=>({name:SYN[id].name,kind:'builtin',builtin:id,loop:false,vol:100})),
-  ...Array.from({length:12-Object.keys(SYN).length},()=>({name:'',kind:'empty',loop:false,vol:100}))];
+const DEFAULT_PADS=[...Object.keys(SFX_PACK).map(id=>({name:SFX_PACK[id].name,kind:'builtin',builtin:id,loop:false,vol:100})),
+  ...Array.from({length:12-Object.keys(SFX_PACK).length},()=>({name:'',kind:'empty',loop:false,vol:100}))];
 let PADS;try{PADS=JSON.parse(localStorage.getItem('sc.pads')||'null')}catch(e){}
 if(!Array.isArray(PADS)||PADS.length!==12)PADS=DEFAULT_PADS.map(p=>({...p}));
 const savePads=()=>{try{localStorage.setItem('sc.pads',JSON.stringify(PADS))}catch(e){}};
-// 新版音效包自動更新（保留使用者自己拖入的音檔）
-try{if(localStorage.getItem('sc.padver')!=='v2'){
+// 新版真實音效包自動更新（保留使用者自己拖入的音檔）
+try{if(localStorage.getItem('sc.padver')!=='v3'){
   PADS=PADS.map((p,i)=>p.kind==='file'?p:{...DEFAULT_PADS[i]});
-  savePads();localStorage.setItem('sc.padver','v2');
+  savePads();localStorage.setItem('sc.padver','v3');
 }}catch(e){}
 const BUF=new Array(12).fill(null),PLAY=new Array(12).fill(null);
 
@@ -916,9 +796,16 @@ const idb=(()=>{let p;const db=()=>p||(p=new Promise((res,rej)=>{const r=indexed
 async function loadPad(i){
   const p=PADS[i];BUF[i]=null;
   try{
-    if(p.kind==='builtin'&&SYN[p.builtin])BUF[i]=synth(p.builtin);
-    else if(p.kind==='file'){const f=await idb.get('pad'+i);if(f)BUF[i]=await ctx.decodeAudioData(f.slice(0));else{p.kind='empty';p.name='';savePads()}}
-  }catch(e){toast(`第 ${i+1} 格音檔讀取失敗`)}
+    if(p.kind==='builtin'&&SFX_PACK[p.builtin]){
+      const r=await fetch(SFX_PACK[p.builtin].url);
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      BUF[i]=await ctx.decodeAudioData(await r.arrayBuffer());
+    }else if(p.kind==='file'){
+      const f=await idb.get('pad'+i);
+      if(f)BUF[i]=await ctx.decodeAudioData(f.slice(0));
+      else{p.kind='empty';p.name='';savePads()}
+    }
+  }catch(e){console.warn('pad'+i,e);toast(`第 ${i+1} 格音效載入失敗`)}
 }
 function renderPads(){
   const h=$('#pads');h.innerHTML='';
@@ -1365,7 +1252,7 @@ function start(){
       await refreshDevices();
       if(S.pcSrc==='display')S.pcSrc='';
       await openPcDevice();
-      for(let i=0;i<12;i++)await loadPad(i);
+      await Promise.all(Array.from({length:12},(_,i)=>loadPad(i)));
       applyParams();
       if(ctx.state!=='running')await ctx.resume();
       $('#startBtn').textContent='運作中';$('#startBtn').disabled=true;
